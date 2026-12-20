@@ -8,6 +8,7 @@
     "deploy:dev": "wrangler deploy --env dev",
     "deploy:prod": "wrangler deploy --env production",
     "test": "vitest",
+    "test:identity": "node --test supabase/identity.check.mjs",
     "typecheck": "tsc --noEmit",
     "db:migrate:local": "wrangler d1 migrations apply drosy --local",
     "db:migrate:dev": "wrangler d1 migrations apply drosy --env dev --remote",
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.9.4",
     "@cloudflare/workers-types": "^4.20260410.0",
+    "@electric-sql/pglite": "0.6.3",
     "miniflare": "^4.20260410.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4",
