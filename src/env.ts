@@ -2,6 +2,7 @@ import type { JWTPayload } from 'jose';
 
 export interface Env {
   DB: D1Database;
+  DROSY_DIAGNOSTICS_LIMIT?: RateLimit;
   CONFIG_KV: KVNamespace;
   WEBHOOK_QUEUE: Queue<unknown>;
   TOKEN_SIGNING_WRAPPING_KEY: string;

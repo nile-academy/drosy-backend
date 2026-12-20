@@ -62,7 +62,6 @@ healthRoutes.get('/healthz', async (c) => {
       JSON.stringify({
         requestId: c.get('requestId') ?? 'unknown',
         message: 'D1 health check failed.',
-        error: error instanceof Error ? error.message : 'Unknown error',
       }),
     );
 

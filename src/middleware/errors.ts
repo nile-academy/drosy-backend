@@ -86,8 +86,7 @@ export function handleError(error: unknown, c: Context<AppBindings>) {
   console.error(
     JSON.stringify({
       requestId,
-      error: error instanceof Error ? error.message : 'Unexpected error',
-      stack: error instanceof Error ? error.stack : undefined,
+      error: 'internal_error',
     }),
   );
 

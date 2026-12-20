@@ -1,6 +1,6 @@
 import { getSupabaseClient } from './supabase-client';
 
-export type ConfigPlatform = 'android' | 'ios' | 'windows' | 'macos';
+export type ConfigPlatform = 'android' | 'ios' | 'windows' | 'macos' | 'linux' | 'web';
 export type ConfigChannel = 'stable' | 'beta' | 'internal';
 export type ConfigStatus = 'draft' | 'active' | 'archived';
 

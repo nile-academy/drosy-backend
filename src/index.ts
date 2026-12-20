@@ -10,6 +10,7 @@ import adminConfigRoutes from './routes/admin/config';
 import { createAuthRoutes } from './routes/auth';
 import configRoutes from './routes/config';
 import { createMembershipRoutes } from './routes/membership';
+import diagnosticsRoutes, { expireDiagnostics } from './routes/diagnostics';
 import devicesRoutes from './routes/devices';
 import healthRoutes from './routes/health';
 import { createMeRoutes } from './routes/me';
@@ -35,6 +36,8 @@ export function createApp(options: CreateAppOptions = {}) {
 
   app.route('/', healthRoutes);
   app.route('/v2/apps/drosy', createMembershipRoutes(options.academyFetch));
+  app.route('/v1/apps/drosy', diagnosticsRoutes);
+  app.route('/v1/apps/drosy', configRoutes);
   app.route('/v1', configRoutes);
   app.route('/v1', subscriptionsRoutes);
   app.route('/v1/webhooks', webhooksRoutes);
@@ -86,7 +89,6 @@ const worker = {
           JSON.stringify({
             message: 'Queue consumer failed to process subscription webhook.',
             environment: env.ENVIRONMENT,
-            error: error instanceof Error ? error.message : 'Unknown error',
           }),
         );
 
@@ -107,7 +109,10 @@ const worker = {
     );
   },
   scheduled: async (controller, env) => {
-    const reconciliation = await subscriptionService.reconcile(env);
+    const [reconciliation] = await Promise.all([
+      subscriptionService.reconcile(env),
+      expireDiagnostics(env),
+    ]);
 
     console.info(
       JSON.stringify({

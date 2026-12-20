@@ -186,6 +186,8 @@ export default function ConfigEditor() {
             <option value="ios">ios</option>
             <option value="windows">windows</option>
             <option value="macos">macos</option>
+            <option value="linux">linux</option>
+            <option value="web">web</option>
           </select>
         </label>
         <label>

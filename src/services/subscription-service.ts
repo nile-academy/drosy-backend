@@ -335,9 +335,6 @@ export async function reconcile(env: Env): Promise<ReconcileResult> {
         JSON.stringify({
           message: 'Subscription reconciliation failed.',
           environment: env.ENVIRONMENT,
-          sourceProvider: event.sourceProvider,
-          sourceEventId: event.sourceEventId,
-          error: error instanceof Error ? error.message : 'Unknown error',
         }),
       );
     }

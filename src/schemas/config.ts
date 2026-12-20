@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const configPlatformSchema = z.enum(['android', 'ios', 'windows', 'macos']);
+export const configPlatformSchema = z.enum(['android', 'ios', 'windows', 'macos', 'linux', 'web']);
 export const configChannelSchema = z.enum(['stable', 'beta', 'internal']);
 export const configAuthProviderSchema = z.enum(['google', 'microsoft', 'apple']);
 

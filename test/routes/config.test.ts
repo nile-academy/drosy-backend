@@ -140,6 +140,13 @@ describe('config routes', () => {
     expect(windows.status).toBe(503);
 
     const response = await call(adminApp, 'https://example.com/v1/config?schemaVersion=1&platform=android&channel=stable');
+    const scoped = await call(adminApp, 'https://example.com/v1/apps/drosy/config?schemaVersion=1&platform=android&channel=stable');
+    expect(scoped.status).toBe(200);
+    expect(scoped.headers.get('ETag')).toBe(response.headers.get('ETag'));
+    for (const platform of ['linux', 'web']) {
+      const missing = await call(adminApp, `https://example.com/v1/apps/drosy/config?schemaVersion=1&platform=${platform}&channel=stable`);
+      expect(missing.status).toBe(404);
+    }
     const body = (await response.json()) as {
       configVersion: string;
       auth: {
