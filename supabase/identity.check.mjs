@@ -29,13 +29,62 @@ test('Academy profile, membership and deletion access', async (t) => {
   await db.exec(migration);
   await db.exec(await readFile(new URL(
     './migrations/20261220000200_drosy_membership.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL(
+    './migrations/20261220000300_deletion_phases.sql', import.meta.url), 'utf8'));
   const query = async (sql) => (await db.query(sql)).rows;
   const denied = (sql) => assert.rejects(query(sql), { code: '42501' });
+  await t.test('removal fences workers and tracks app and account phases separately', async () => {
+    const target = '00000000-0000-4000-8000-000000000004';
+    const second = '00000000-0000-4000-8000-000000000005';
+    await db.exec(`reset role; insert into auth.users values ('${target}');
+      set role service_role;
+      insert into profiles(user_id) values ('${target}');
+      insert into app_memberships(user_id,app_id) values
+        ('${target}','drosy'),('${target}','academy-fixture');`);
+    const start = (scope, id = key) => query(
+      `select nile_private.start_deletion('${target}',${scope},'${id}') as id`);
+    const claim = async () => (await query(
+      'select * from nile_private.claim_deletion()'))[0];
+    const finish = async (job, ok = true) => (await query(
+      `select nile_private.finish_deletion_phase('${job.job_id}','${job.claim_id}',${ok}) as result`))[0].result;
+    const original = await start("'drosy'");
+    assert.deepEqual(await start("'drosy'"), original);
+    await assert.rejects(start('null'), /different removal target/);
+    await assert.rejects(start('null', second), /removal already active/);
+    assert.deepEqual(await query(`select app_id from app_memberships
+      where status='active' and user_id='${target}'`), [{ app_id: 'academy-fixture' }]);
+    const first = await claim();
+    assert.equal(first.phase, 'sessions');
+    assert.equal(await claim(), undefined);
+    await db.exec("update nile_private.deletion_jobs set claim_until=now()-interval '1 minute'");
+    const replacement = await claim();
+    assert.notEqual(replacement.claim_id, first.claim_id);
+    await assert.rejects(finish(first), /inactive removal claim/);
+    assert.equal(await finish(replacement, false), 'retry');
+    assert.equal(await claim(), undefined);
+    await db.exec("update nile_private.deletion_jobs set retry_at=now()-interval '1 minute'");
+    for (const next of ['grants', 'app_data', 'done']) assert.equal(await finish(await claim()), next);
+    assert.deepEqual(await start("'drosy'"), original);
+    assert.equal(await claim(), undefined);
+    assert.equal((await query('select * from nile_private.deletion_receipts')).length, 3);
+    assert.deepEqual(await query(`select app_id from app_memberships
+      where status='active' and user_id='${target}'`), [{ app_id: 'academy-fixture' }]);
+    const account = await start('null', second);
+    for (const next of ['grants', 'app_data', 'identity']) assert.equal(await finish(await claim()), next);
+    const identity = await claim();
+    await assert.rejects(finish(identity), /identity removal not confirmed/);
+    await db.exec(`reset role; delete from auth.users where id='${target}'; set role service_role;`);
+    assert.equal(await finish(identity), 'done');
+    assert.deepEqual(await start('null', second), account);
+    assert.equal((await query('select * from nile_private.deletion_receipts')).length, 7);
+    await db.exec(`delete from nile_private.deletion_jobs where user_id='${target}'; reset role;`);
+  });
   await t.test('enrollment is service-only, explicit and never resurrects a removal', async () => {
     const lookup = (create) => query(`select public.drosy_membership('${alice}', ${create}) as active`);
     for (const role of ['anon', 'authenticated']) {
       await db.exec(`set role ${role}`);
       await denied(`select public.drosy_membership('${alice}', true)`);
+      await denied('select * from nile_private.claim_deletion()');
     }
     await db.exec('set role service_role');
     assert.deepEqual(await lookup(false), [{ active: false }]);
