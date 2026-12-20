@@ -103,6 +103,16 @@ describe('config routes', () => {
     await resetConfigState();
   });
 
+  it('distinguishes Worker liveness from a missing or invalid release selector', async () => {
+    const app = createAdminApp();
+    const url = 'https://example.com/v1/apps/drosy/readyz';
+    expect((await call(app, 'https://example.com/livez')).status).toBe(200);
+    expect((await call(app, 'https://example.com/healthz')).status).toBe(200);
+    expect((await call(app, url)).status).toBe(503);
+    expect((await call(app, url + '?channel=invalid')).status).toBe(400);
+    expect((await call(app, 'https://example.com/v1/apps/other/readyz')).status).toBe(404);
+  });
+
   it('returns the latest published config for valid selectors', async () => {
     const adminApp = createAdminApp();
     const createResponse = await call(adminApp, 'https://example.com/v1/admin/config', {
@@ -123,6 +133,13 @@ describe('config routes', () => {
       },
       body: JSON.stringify({}),
     });
+
+    const readiness = await call(adminApp, 'https://example.com/v1/apps/drosy/readyz');
+    expect(readiness.status).toBe(200);
+    expect(readiness.headers.get('Cache-Control')).toBe('no-store');
+    expect(await readiness.json()).toMatchObject({ status: 'ok', platform: 'android' });
+    const windows = await call(adminApp, 'https://example.com/v1/apps/drosy/readyz?platform=windows');
+    expect(windows.status).toBe(503);
 
     const response = await call(adminApp, 'https://example.com/v1/config?schemaVersion=1&platform=android&channel=stable');
     const body = (await response.json()) as {
