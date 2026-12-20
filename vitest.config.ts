@@ -1,6 +1,9 @@
 import { defineWorkersConfig, readD1Migrations } from '@cloudflare/vitest-pool-workers/config';
 
-const rootDir = new URL('.', import.meta.url).pathname.replace(/^\//, '');
+// Remove the URL-only slash before a Windows drive letter. POSIX paths need
+// their leading slash to resolve migrations from a checkout on a Linux runner.
+const rootDir = decodeURIComponent(new URL('.', import.meta.url).pathname)
+  .replace(/^\/(?=[a-zA-Z]:\/)/, '');
 
 export default defineWorkersConfig(async () => {
   const migrations = await readD1Migrations(`${rootDir}src/db/migrations`);
