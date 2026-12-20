@@ -1,3 +1,4 @@
+import * as identities from '../../src/repositories/identity-repository';
 import * as authService from '../../src/services/auth-service';
 import type { OAuthProvider } from '../../src/services/providers/types';
 
@@ -63,6 +64,36 @@ describe('auth-service', () => {
       flow: 'signin',
       purpose: 'signin',
     });
+  });
+
+  it('keeps login and explicit file grants independent', async () => {
+    const env = getTestEnv();
+    const input = { provider: 'google' as const, callbackBaseUrl: 'https://example.com' };
+    const authorize = async (userId?: string, provider = createStubProvider()) => {
+      const providers = { google: provider };
+      const url = await authService.generateAuthorizeUrl(env, {
+        ...input,
+        ...(userId ? { flow: 'link' as const, purpose: 'cloud_access' as const, userId } : {}),
+      }, providers);
+      return authService.validateCallback(env, {
+        ...input, code: 'callback-code', state: new URL(url).searchParams.get('state')!,
+      }, providers);
+    };
+    const lookup = () => identities.findByProviderSubject(env.DB, 'google', 'google-subject-1');
+    await expect(authService.generateAuthorizeUrl(env, { ...input, purpose: 'cloud_access' }))
+      .rejects.toThrow('separate linked storage account');
+    const { userId } = await authorize();
+    expect(await lookup()).toMatchObject({ accessTokenEncrypted: null, refreshTokenEncrypted: null });
+    await expect(authorize(userId, createStubProvider({
+      async fetchProfile() {
+        return { subject: 'different', email: 'oauth@example.com', displayName: null, avatarUrl: null };
+      },
+    }))).rejects.toThrow('already linked');
+    await authorize(userId);
+    const grant = await lookup();
+    expect(grant?.accessTokenEncrypted).toBeTruthy();
+    await authorize();
+    expect((await lookup())?.accessTokenEncrypted).toBe(grant?.accessTokenEncrypted);
   });
 
   it('rejects missing or reused callback state', async () => {

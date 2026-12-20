@@ -130,6 +130,7 @@ async function saveIdentity(
   provider: AuthProvider,
   profile: ProviderProfile,
   tokens: ProviderTokens,
+  purpose: AuthPurpose,
 ): Promise<identityRepository.Identity> {
   const existing = await identityRepository.findByProviderSubject(env.DB, provider, profile.subject);
 
@@ -137,6 +138,25 @@ async function saveIdentity(
     throw new ConflictError('This provider identity is already linked to another user.');
   }
 
+  // Sign-in proves identity only. Never retain a login token for storage or
+  // overwrite a separate, previously authorized storage grant on re-login.
+  if (purpose === 'signin') {
+    if (existing) return existing;
+    return identityRepository.create(env.DB, {
+      id: generateId('ide_'),
+      userId,
+      provider,
+      providerSubject: profile.subject,
+      email: profile.email,
+      scopes: [],
+      accessTokenEncrypted: null,
+      refreshTokenEncrypted: null,
+      tokenExpiresAt: null,
+    });
+  }
+  if (!existing) {
+    throw new ConflictError('Choose the already linked account to authorize file access.');
+  }
   const encryptedAccessToken = tokens.accessToken
     ? await encrypt(tokens.accessToken, env.PROVIDER_TOKEN_ENCRYPTION_KEY)
     : null;
@@ -144,33 +164,17 @@ async function saveIdentity(
     ? await encrypt(tokens.refreshToken, env.PROVIDER_TOKEN_ENCRYPTION_KEY)
     : null;
 
-  if (existing) {
-    const updated = await identityRepository.update(env.DB, existing.id, {
-      email: profile.email,
-      scopes: tokens.scopes,
-      accessTokenEncrypted: encryptedAccessToken,
-      refreshTokenEncrypted: encryptedRefreshToken,
-      tokenExpiresAt: tokens.expiresAt,
-    });
-
-    if (!updated) {
-      throw new Error('Identity was updated but could not be loaded.');
-    }
-
-    return updated;
-  }
-
-  return identityRepository.create(env.DB, {
-    id: generateId('ide_'),
-    userId,
-    provider,
-    providerSubject: profile.subject,
+  const updated = await identityRepository.update(env.DB, existing.id, {
     email: profile.email,
     scopes: tokens.scopes,
     accessTokenEncrypted: encryptedAccessToken,
-    refreshTokenEncrypted: encryptedRefreshToken,
+    refreshTokenEncrypted: encryptedRefreshToken ?? existing.refreshTokenEncrypted,
     tokenExpiresAt: tokens.expiresAt,
   });
+  if (!updated) {
+    throw new Error('Identity was updated but could not be loaded.');
+  }
+  return updated;
 }
 
 async function resolveUserForSignIn(
@@ -197,6 +201,10 @@ export async function generateAuthorizeUrl(
   input: GenerateAuthorizeUrlInput,
   providers?: Partial<OAuthProviderRegistry>,
 ): Promise<string> {
+  if (input.purpose === 'cloud_access' &&
+      (input.flow !== 'link' || !input.userId || input.provider === 'apple')) {
+    throw new AuthenticationError('File access requires a separate linked storage account.');
+  }
   const state = encodeRandom(32);
   const now = getNowIso();
   const record: OAuthStateRecord = {
@@ -253,7 +261,7 @@ export async function validateCallback(
       throw new NotFoundError('User profile not found.');
     }
 
-    await saveIdentity(env, user.id, input.provider, profile, tokens);
+    await saveIdentity(env, user.id, input.provider, profile, tokens, stateRecord.purpose);
     await auditRepository.create(env.DB, {
       actorType: 'user',
       actorId: user.id,
@@ -279,7 +287,7 @@ export async function validateCallback(
 
   const user = await resolveUserForSignIn(env, input.provider, profile);
 
-  await saveIdentity(env, user.id, input.provider, profile, tokens);
+  await saveIdentity(env, user.id, input.provider, profile, tokens, stateRecord.purpose);
 
   const exchangeCode = encodeRandom(24);
   const exchangeRecord: ExchangeCodeRecord = {
