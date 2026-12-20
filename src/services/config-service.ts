@@ -54,6 +54,17 @@ function normalizePayload(input: CreateConfigDraftInput): ConfigDocumentPayload 
   } as ConfigDocumentPayload;
 }
 
+function assertLaunchGuestPolicy(payload: ConfigDocumentPayload) {
+  const auth = payload.auth as { guestMode?: Record<string, unknown> } | undefined;
+  const guest = auth?.guestMode;
+  if (!guest || guest.enabled !== true || guest.policy !== 'unrestricted-development' ||
+      guest.searchEnabled === false || guest.transcriptionEnabled === false ||
+      guest.maxLocalFolders != null || guest.maxLocalFiles != null ||
+      guest.maxProjects != null || guest.max_projects != null) {
+    throw new ValidationError('The launch plan requires unrestricted guest study.');
+  }
+}
+
 function validatePayload(input: CreateConfigDraftInput, payload: ConfigDocumentPayload) {
   if (input.schemaVersion !== 1) {
     throw new ValidationError(`Unsupported config schema version: ${input.schemaVersion}.`);
@@ -66,6 +77,7 @@ function validatePayload(input: CreateConfigDraftInput, payload: ConfigDocumentP
       issues: result.errors,
     });
   }
+  assertLaunchGuestPolicy(payload);
 }
 
 function buildCacheRecord(document: ConfigDocument): ConfigCacheRecord {
@@ -199,6 +211,7 @@ export async function publish(
     target = existingTarget ?? (await createPromotedDraft(env, source, targetChannel));
   }
 
+  assertLaunchGuestPolicy(target.payloadJson);
   const activated = await activate(env.DB, target.id, publishedBy);
 
   if (!activated) {
@@ -216,6 +229,7 @@ export async function rollback(env: Env, configId: string, publishedBy: string):
     throw new NotFoundError('Config document not found.');
   }
 
+  assertLaunchGuestPolicy(document.payloadJson);
   const activated = await activate(env.DB, configId, publishedBy);
 
   if (!activated) {
@@ -251,6 +265,7 @@ export async function resolve(env: Env, query: ConfigQuery): Promise<ResolvedCon
   const cached = await readCache(env, key);
 
   if (cached) {
+    assertLaunchGuestPolicy(cached.payload);
     return {
       payload: cached.payload,
       etag: cached.etag,
@@ -270,5 +285,6 @@ export async function resolve(env: Env, query: ConfigQuery): Promise<ResolvedCon
     return null;
   }
 
+  assertLaunchGuestPolicy(document.payloadJson);
   return hydrateFromDocument(env, document, isExactVersion);
 }

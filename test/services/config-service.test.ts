@@ -47,8 +47,6 @@ function buildConfigInput(overrides: Partial<CreateConfigDraftInput> = {}): Crea
           plannedRestriction: true,
           searchEnabled: true,
           transcriptionEnabled: true,
-          maxLocalFolders: 3,
-          maxLocalFiles: 250,
         },
       },
       plans: [
@@ -109,6 +107,18 @@ describe('config-service', () => {
     await expect(createDraft(getTestEnv(), invalid)).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it('rejects guest limits, disabled access and paid gates before publication', async () => {
+    for (const override of [
+      { maxLocalFolders: 1 }, { maxLocalFiles: 1 }, { enabled: false },
+      { policy: 'restricted-production' }, { searchEnabled: false }, { transcriptionEnabled: false },
+    ]) {
+      const draft = buildConfigInput();
+      const auth = draft.payloadJson.auth as { guestMode: Record<string, unknown> };
+      Object.assign(auth.guestMode, override);
+      await expect(createDraft(getTestEnv(), draft)).rejects.toBeInstanceOf(ValidationError);
+    }
+  });
+
   it('publishes a draft and writes exact and current KV entries', async () => {
     const draft = await createDraft(getTestEnv(), buildConfigInput());
     const published = await publish(getTestEnv(), draft.id, 'admin_user');
@@ -144,8 +154,8 @@ describe('config-service', () => {
 
     expect(payload?.auth.guestMode.searchEnabled).toBe(true);
     expect(payload?.auth.guestMode.transcriptionEnabled).toBe(true);
-    expect(payload?.auth.guestMode.maxLocalFolders).toBe(3);
-    expect(payload?.auth.guestMode.maxLocalFiles).toBe(250);
+    expect(payload?.auth.guestMode.maxLocalFolders).toBeUndefined();
+    expect(payload?.auth.guestMode.maxLocalFiles).toBeUndefined();
   });
 
   it('fails when publishing a non-draft document on the same channel', async () => {

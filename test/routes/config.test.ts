@@ -48,8 +48,6 @@ function buildConfigInput(overrides: Partial<CreateConfigDraftInput> = {}): Crea
           plannedRestriction: true,
           searchEnabled: true,
           transcriptionEnabled: true,
-          maxLocalFolders: 3,
-          maxLocalFiles: 250,
         },
       },
       plans: [
@@ -155,8 +153,8 @@ describe('config routes', () => {
 
     expect(response.status).toBe(200);
     expect(body.configVersion).toBe('2026.04.17.1');
-    expect(body.auth.guestMode.maxLocalFolders).toBe(3);
-    expect(body.auth.guestMode.maxLocalFiles).toBe(250);
+    expect(body.auth.guestMode.maxLocalFolders).toBeUndefined();
+    expect(body.auth.guestMode.maxLocalFiles).toBeUndefined();
     expect(body.auth.guestMode.transcriptionEnabled).toBe(true);
   });
 
