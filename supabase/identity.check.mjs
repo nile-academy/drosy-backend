@@ -27,8 +27,33 @@ test('Academy profile, membership and deletion access', async (t) => {
     alter default privileges in schema public grant all on tables to anon, authenticated;
   `);
   await db.exec(migration);
+  await db.exec(await readFile(new URL(
+    './migrations/20261220000200_drosy_membership.sql', import.meta.url), 'utf8'));
   const query = async (sql) => (await db.query(sql)).rows;
   const denied = (sql) => assert.rejects(query(sql), { code: '42501' });
+  await t.test('enrollment is service-only, explicit and never resurrects a removal', async () => {
+    const lookup = (create) => query(`select public.drosy_membership('${alice}', ${create}) as active`);
+    for (const role of ['anon', 'authenticated']) {
+      await db.exec(`set role ${role}`);
+      await denied(`select public.drosy_membership('${alice}', true)`);
+    }
+    await db.exec('set role service_role');
+    assert.deepEqual(await lookup(false), [{ active: false }]);
+    assert.deepEqual(await query('select * from profiles'), []);
+    assert.deepEqual(await lookup(true), [{ active: true }]);
+    assert.deepEqual(await lookup(true), [{ active: true }]);
+    assert.deepEqual(await query('select app_id from app_memberships'), [{ app_id: 'drosy' }]);
+    for (const state of ['deleting', 'removed']) {
+      await db.exec(`update app_memberships set status='${state}'`);
+      assert.deepEqual(await lookup(false), [{ active: false }]);
+      assert.deepEqual(await lookup(true), [{ active: false }]);
+    }
+    await db.exec(`delete from profiles;
+      insert into nile_private.deletion_jobs(user_id,idempotency_key) values ('${alice}','${key}')`);
+    assert.deepEqual(await lookup(true), [{ active: false }]);
+    assert.deepEqual(await query('select * from profiles'), []);
+    await db.exec('delete from nile_private.deletion_jobs; reset role;');
+  });
   await db.exec(`
     set role service_role;
     insert into profiles(user_id) values ('${alice}'), ('${bob}');

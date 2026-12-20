@@ -9,6 +9,7 @@ import { requestLogger } from './middleware/logging';
 import adminConfigRoutes from './routes/admin/config';
 import { createAuthRoutes } from './routes/auth';
 import configRoutes from './routes/config';
+import { createMembershipRoutes } from './routes/membership';
 import devicesRoutes from './routes/devices';
 import healthRoutes from './routes/health';
 import { createMeRoutes } from './routes/me';
@@ -18,6 +19,7 @@ import type { OAuthProviderRegistry } from './services/providers';
 import * as subscriptionService from './services/subscription-service';
 
 interface CreateAppOptions {
+  academyFetch?: typeof fetch;
   verifyAdminToken?: TokenVerifier;
   oauthProviders?: Partial<OAuthProviderRegistry>;
 }
@@ -32,6 +34,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.notFound(handleNotFound);
 
   app.route('/', healthRoutes);
+  app.route('/v2/apps/drosy', createMembershipRoutes(options.academyFetch));
   app.route('/v1', configRoutes);
   app.route('/v1', subscriptionsRoutes);
   app.route('/v1/webhooks', webhooksRoutes);
